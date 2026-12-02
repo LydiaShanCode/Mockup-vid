@@ -1,6 +1,9 @@
 # Mockup Vid
 
-A browser-only tool for putting mobile UI screen recordings inside a phone mockup and exporting the result as a video.
+A browser-only tool for presenting screen recordings and exporting the result as a video. It has two modes:
+
+- **Phone** puts a mobile recording inside an iPhone-style mockup, with an optional Safari UI.
+- **Frame** puts a desktop or tablet recording in a rounded card with a shadow, in the style of Screen Studio. Open `?mode=frame` to start in this mode.
 
 ## Use
 

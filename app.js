@@ -23,6 +23,13 @@
     screenMsg: null,
     gapFill: 'edges',
     heightPct: 1,
+    mode: 'phone',
+    gradient: 0,
+    framePad: 0.09,
+    frameRadius: 18,
+    frameShadow: 0.45,
+    windowBar: 'none',
+    frameBorder: true,
     safari: false,
     barStyle: 'auto',
     uiTime: '9:41',
@@ -71,8 +78,27 @@
   }
 
   // ---------- rendering ----------
+  const GRADIENTS = [
+    ['#a1c4fd', '#c2e9fb'],
+    ['#e0c3fc', '#8ec5fc'],
+    ['#fbc2eb', '#a6c1ee'],
+    ['#ffecd2', '#fcb69f'],
+    ['#f6d365', '#fda085'],
+    ['#84fab0', '#8fd3f4'],
+    ['#667eea', '#764ba2'],
+    ['#ff9a9e', '#fad0c4', '#fbc2eb'],
+    ['#0f2027', '#203a43', '#2c5364'],
+    ['#232526', '#414345'],
+  ];
+
   function drawBackground(W, H) {
-    if (state.bgMode === 'image' && state.bgImage) {
+    if (state.bgMode === 'gradient') {
+      const stops = GRADIENTS[state.gradient] || GRADIENTS[0];
+      const g = ctx.createLinearGradient(0, 0, W, H);
+      stops.forEach((c, i) => g.addColorStop(i / (stops.length - 1), c));
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+    } else if (state.bgMode === 'image' && state.bgImage) {
       ctx.save();
       const blur = state.bgBlur * (W / 1080);
       if (blur > 0) {
@@ -428,7 +454,95 @@
     const W = canvas.width, H = canvas.height;
     ctx.clearRect(0, 0, W, H);
     drawBackground(W, H);
-    drawPhone(W, H);
+    if (state.mode === 'frame') drawFrame(W, H); else drawPhone(W, H);
+  }
+
+  // ---------- Frame mode (rounded video card, for desktop / tablet recordings) ----------
+  function currentSource() {
+    if (state.source === 'video' && video.videoWidth) {
+      return { src: video.readyState >= 2 ? video : null, sw: video.videoWidth, sh: video.videoHeight };
+    }
+    if (state.source === 'image' && state.screenImage) {
+      const im = state.screenImage;
+      return { src: im, sw: im.naturalWidth, sh: im.naturalHeight };
+    }
+    return { src: null, sw: 16, sh: 9 };
+  }
+
+  function drawFrame(W, H) {
+    const { src, sw, sh } = currentSource();
+    const unit = Math.min(W, H) / 1080;          // scale controls with output size
+    const pad = Math.min(W, H) * state.framePad;
+    const availW = Math.max(10, W - 2 * pad), availH = Math.max(10, H - 2 * pad);
+    const barK = state.windowBar === 'none' ? 0 : 0.032; // title bar height / width
+    // largest card that keeps the recording's aspect ratio
+    let w = Math.min(availW, availH / (sh / sw + barK));
+    const barH = w * barK;
+    const vh = w * (sh / sw);
+    const h = vh + barH;
+    const x = (W - w) / 2, y = (H - h) / 2;
+    const r = Math.min(state.frameRadius * unit, w / 2, h / 2);
+
+    // shadow
+    if (state.frameShadow > 0) {
+      ctx.save();
+      ctx.shadowColor = `rgba(0,0,0,${0.18 + state.frameShadow * 0.32})`;
+      ctx.shadowBlur = 90 * unit * state.frameShadow;
+      ctx.shadowOffsetY = 28 * unit * state.frameShadow;
+      ctx.fillStyle = '#000';
+      rr(x, y, w, h, r);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    ctx.save();
+    rr(x, y, w, h, r);
+    ctx.clip();
+    // title bar
+    if (barH) {
+      const dark = state.windowBar === 'dark';
+      ctx.fillStyle = dark ? '#2b2b2e' : '#ececee';
+      ctx.fillRect(x, y, w, barH + 1);
+      const dot = barH * 0.23;
+      ['#ff5f57', '#febc2e', '#28c840'].forEach((c, i) => {
+        ctx.fillStyle = c;
+        ctx.beginPath();
+        ctx.arc(x + barH * 0.62 + i * dot * 3.2, y + barH / 2, dot, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.fillStyle = dark ? 'rgba(0,0,0,0.5)' : 'rgba(0,0,0,0.1)';
+      ctx.fillRect(x, y + barH - Math.max(1, unit), w, Math.max(1, unit));
+    }
+    // content
+    const cy = y + barH;
+    if (src) {
+      ctx.drawImage(src, x, cy, w, vh);
+    } else {
+      ctx.fillStyle = state.source ? '#000' : '#f4f3ef';
+      ctx.fillRect(x, cy, w, vh);
+      if (!state.source || state.screenMsg) {
+        ctx.fillStyle = '#8e8e93';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = `500 ${Math.max(14, w * 0.028)}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+        ctx.fillText(state.screenMsg || 'Drop a desktop or tablet recording', x + w / 2, cy + vh / 2);
+      }
+    }
+    ctx.restore();
+
+    // subtle edge highlight, like a glass edge
+    if (state.frameBorder) {
+      ctx.save();
+      ctx.lineWidth = Math.max(1, 1.5 * unit);
+      ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+      rr(x + ctx.lineWidth / 2, y + ctx.lineWidth / 2, w - ctx.lineWidth, h - ctx.lineWidth, Math.max(0, r - ctx.lineWidth / 2));
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(0,0,0,0.12)';
+      ctx.lineWidth = Math.max(1, unit);
+      rr(x - ctx.lineWidth / 2, y - ctx.lineWidth / 2, w + ctx.lineWidth, h + ctx.lineWidth, r + ctx.lineWidth / 2);
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   function loop() {
@@ -632,8 +746,20 @@
     state.bgMode = mode;
     document.querySelectorAll('#bgMode button').forEach((b) => b.classList.toggle('on', b.dataset.mode === mode));
     $('bgColorBox').hidden = mode !== 'color';
+    $('bgGradientBox').hidden = mode !== 'gradient';
     $('bgImageBox').hidden = mode !== 'image';
   }
+  GRADIENTS.forEach((stops, i) => {
+    const b = document.createElement('button');
+    b.style.background = `linear-gradient(135deg, ${stops.join(', ')})`;
+    b.title = 'Gradient ' + (i + 1);
+    if (i === 0) b.classList.add('on');
+    b.addEventListener('click', () => {
+      state.gradient = i;
+      document.querySelectorAll('#gradSwatches button').forEach((x, j) => x.classList.toggle('on', j === i));
+    });
+    $('gradSwatches').appendChild(b);
+  });
   document.querySelectorAll('#bgMode button').forEach((b) =>
     b.addEventListener('click', () => setBgMode(b.dataset.mode)));
 
@@ -662,7 +788,7 @@
   $('bgBlur').addEventListener('input', (e) => { state.bgBlur = +e.target.value; });
   $('bgDim').addEventListener('input', (e) => { state.bgDim = +e.target.value; });
   function syncFit() {
-    $('gapRow').hidden = state.fit !== 'contain' && !state.safari;
+    $('gapRow').hidden = state.mode !== 'phone' || (state.fit !== 'contain' && !state.safari);
     $('safariBox').hidden = !state.safari;
     $('gapColor').hidden = state.gapFill !== 'color';
   }
@@ -698,10 +824,48 @@
   $('frameColor').addEventListener('change', (e) => { state.frame = e.target.value; });
   $('phoneSize').addEventListener('input', (e) => { state.size = e.target.value / 100; });
   $('shadow').addEventListener('input', (e) => { state.shadow = e.target.value / 100; });
-  $('aspect').addEventListener('change', (e) => {
-    const [w, h] = e.target.value.split('x').map(Number);
-    canvas.width = w; canvas.height = h;
+  function setCanvasSize(w, h) {
+    // H.264 needs even dimensions
+    const even = (v) => Math.round(Math.max(256, Math.min(3840, v || 0)) / 2) * 2;
+    canvas.width = even(w); canvas.height = even(h);
+  }
+  function applyAspect() {
+    const v = $('aspect').value;
+    $('customRow').hidden = v !== 'custom';
+    if (v === 'custom') setCanvasSize(+$('customW').value, +$('customH').value);
+    else setCanvasSize(...v.split('x').map(Number));
+  }
+  $('aspect').addEventListener('change', applyAspect);
+  ['customW', 'customH'].forEach((id) => $(id).addEventListener('change', () => {
+    applyAspect();
+    $('customW').value = canvas.width; $('customH').value = canvas.height;
+  }));
+
+  function setMode(mode) {
+    state.mode = mode;
+    document.querySelectorAll('#modeSeg button').forEach((b) => b.classList.toggle('on', b.dataset.mode === mode));
+    document.querySelectorAll('.phone-only').forEach((el) => {
+      el.hidden = mode !== 'phone' || (el.id === 'gapRow' && state.fit !== 'contain' && !state.safari);
+    });
+    document.querySelectorAll('.frame-only').forEach((el) => { el.hidden = mode !== 'frame'; });
+    // desktop recordings usually want a landscape canvas
+    if (mode === 'frame' && $('aspect').value === '1080x1080') { $('aspect').value = '1920x1080'; applyAspect(); }
+    if (mode === 'phone' && $('aspect').value === '1920x1080') { $('aspect').value = '1080x1080'; applyAspect(); }
+    const q = new URLSearchParams(location.search);
+    q.set('mode', mode);
+    history.replaceState(null, '', '?' + q.toString());
+  }
+  document.querySelectorAll('#modeSeg button').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
+
+  $('framePad').addEventListener('input', (e) => {
+    state.framePad = e.target.value / 100; $('framePadVal').textContent = e.target.value + '%';
   });
+  $('frameRadius').addEventListener('input', (e) => {
+    state.frameRadius = +e.target.value; $('frameRadiusVal').textContent = e.target.value;
+  });
+  $('frameShadow').addEventListener('input', (e) => { state.frameShadow = e.target.value / 100; });
+  $('windowBar').addEventListener('change', (e) => { state.windowBar = e.target.value; });
+  $('frameBorder').addEventListener('change', (e) => { state.frameBorder = e.target.checked; });
 
   function setControls() {
     const isVideo = state.source === 'video';
@@ -878,5 +1042,6 @@
   // Expose for automated testing
   window.__mockup = { state, render, exportVideo, loadScreen, loadBg };
 
+  if (new URLSearchParams(location.search).get('mode') === 'frame') setMode('frame');
   loop();
 })();

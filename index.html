@@ -3,16 +3,20 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Mockup Vid — phone mockup video creator</title>
+  <title>Mockup Vid — screen recording mockup video creator</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <aside class="panel">
     <h1>Mockup Vid</h1>
-    <p class="sub">Put a screen recording inside a phone and export a video.</p>
+    <p class="sub">Put a screen recording in a phone or a rounded frame and export a video.</p>
+    <div class="seg mode" id="modeSeg">
+      <button data-mode="phone" class="on">Phone</button>
+      <button data-mode="frame">Frame</button>
+    </div>
 
     <section>
-      <h2>1 · Screen recording</h2>
+      <h2>Screen recording</h2>
       <label class="drop" id="videoDrop">
         <input type="file" id="videoInput" accept="video/*,image/*" hidden />
         <span id="videoLabel">Drop a video or image here, or <u>browse</u></span>
@@ -21,14 +25,14 @@
         <p id="noticeText"></p>
         <div class="progress" id="convProgress" hidden><div id="convBar"></div></div>
       </div>
-      <div class="row">
+      <div class="row phone-only">
         <label>Fit</label>
         <select id="fit">
           <option value="cover">Fill screen (crop)</option>
           <option value="contain">Fit inside screen</option>
         </select>
       </div>
-      <div class="row" id="gapRow" hidden>
+      <div class="row phone-only" id="gapRow" hidden>
         <label>Gaps</label>
         <select id="gapFill">
           <option value="edges">Match video edges</option>
@@ -38,16 +42,20 @@
         </select>
         <input type="color" id="gapColor" value="#ffffff" hidden />
       </div>
-      <div class="row">
+      <div class="row phone-only">
         <label><input type="checkbox" id="island" checked /> Show Dynamic Island</label>
       </div>
     </section>
 
     <section>
-      <h2>2 · Background</h2>
+      <h2>Background</h2>
       <div class="seg" id="bgMode">
         <button data-mode="color" class="on">Color</button>
+        <button data-mode="gradient">Gradient</button>
         <button data-mode="image">Image</button>
+      </div>
+      <div id="bgGradientBox" hidden>
+        <div class="swatches grads" id="gradSwatches"></div>
       </div>
       <div id="bgColorBox">
         <div class="row">
@@ -72,8 +80,37 @@
       </div>
     </section>
 
-    <section>
-      <h2>3 · Phone</h2>
+    <section class="frame-only" hidden>
+      <h2>Frame</h2>
+      <div class="row">
+        <label>Padding</label>
+        <input type="range" id="framePad" min="0" max="30" value="9" />
+        <span class="val" id="framePadVal">9%</span>
+      </div>
+      <div class="row">
+        <label>Corners</label>
+        <input type="range" id="frameRadius" min="0" max="60" value="18" />
+        <span class="val" id="frameRadiusVal">18</span>
+      </div>
+      <div class="row">
+        <label>Shadow</label>
+        <input type="range" id="frameShadow" min="0" max="100" value="45" />
+      </div>
+      <div class="row">
+        <label>Window</label>
+        <select id="windowBar">
+          <option value="none">No title bar</option>
+          <option value="light">Title bar, light</option>
+          <option value="dark">Title bar, dark</option>
+        </select>
+      </div>
+      <div class="row">
+        <label><input type="checkbox" id="frameBorder" checked /> Subtle edge highlight</label>
+      </div>
+    </section>
+
+    <section class="phone-only">
+      <h2>Phone</h2>
       <div class="row">
         <label>Frame</label>
         <select id="frameColor">
@@ -102,8 +139,8 @@
       </div>
     </section>
 
-    <section>
-      <h2>4 · Safari UI</h2>
+    <section class="phone-only">
+      <h2>Safari UI</h2>
       <div class="row">
         <label><input type="checkbox" id="safari" /> Show status bar &amp; Safari toolbar</label>
       </div>
@@ -140,7 +177,7 @@
     </section>
 
     <section>
-      <h2>5 · Export</h2>
+      <h2>Export</h2>
       <div class="row">
         <label>Canvas</label>
         <select id="aspect">
@@ -148,8 +185,21 @@
           <option value="1080x1350">Portrait 4:5 (1080×1350)</option>
           <option value="1080x1920">Story 9:16 (1080×1920)</option>
           <option value="1920x1080">Landscape 16:9 (1920×1080)</option>
+          <option value="2560x1440">Landscape 16:9 QHD (2560×1440)</option>
+          <option value="3840x2160">Landscape 16:9 4K (3840×2160)</option>
+          <option value="1920x1200">Desktop 16:10 (1920×1200)</option>
+          <option value="1600x1200">Tablet 4:3 (1600×1200)</option>
+          <option value="1200x1600">Tablet portrait 3:4 (1200×1600)</option>
+          <option value="2560x1080">Ultrawide 21:9 (2560×1080)</option>
           <option value="2160x2160">Square 1:1 4K (2160×2160)</option>
+          <option value="custom">Custom size…</option>
         </select>
+      </div>
+      <div class="row" id="customRow" hidden>
+        <label>Size</label>
+        <input type="number" id="customW" value="1920" min="256" max="3840" step="2" />
+        <span>×</span>
+        <input type="number" id="customH" value="1080" min="256" max="3840" step="2" />
       </div>
       <div class="row">
         <label>Format</label>
