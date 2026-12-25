@@ -110,3 +110,7 @@ canvas {
 .swatches.grads button { border-radius: 10px; aspect-ratio: 1.4; }
 .swatches button.on { outline: 2px solid #1d1d1f; outline-offset: 2px; }
 [hidden] { display: none !important; }
+details.crop { margin-top: 6px; }
+details.crop summary { cursor: pointer; color: #3a3a3c; padding: 4px 0; }
+canvas.pannable { cursor: grab; }
+canvas.panning { cursor: grabbing; }

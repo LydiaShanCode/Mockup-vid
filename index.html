@@ -48,6 +48,32 @@
     </section>
 
     <section>
+      <h2>Crop &amp; zoom</h2>
+      <div class="row">
+        <label>Zoom</label>
+        <input type="range" id="zoom" min="100" max="300" value="100" />
+        <span class="val" id="zoomVal">100%</span>
+      </div>
+      <div class="row">
+        <label>Pan ↔</label>
+        <input type="range" id="panX" min="0" max="100" value="50" disabled />
+      </div>
+      <div class="row">
+        <label>Pan ↕</label>
+        <input type="range" id="panY" min="0" max="100" value="50" disabled />
+      </div>
+      <p class="hint" id="panHint" hidden>Tip: drag the preview to reposition.</p>
+      <details class="crop">
+        <summary>Crop edges</summary>
+        <div class="row"><label>Top</label><input type="range" id="cropT" min="0" max="40" value="0" /><span class="val" id="cropTVal">0%</span></div>
+        <div class="row"><label>Bottom</label><input type="range" id="cropB" min="0" max="40" value="0" /><span class="val" id="cropBVal">0%</span></div>
+        <div class="row"><label>Left</label><input type="range" id="cropL" min="0" max="40" value="0" /><span class="val" id="cropLVal">0%</span></div>
+        <div class="row"><label>Right</label><input type="range" id="cropR" min="0" max="40" value="0" /><span class="val" id="cropRVal">0%</span></div>
+      </details>
+      <button id="resetCrop">Reset crop &amp; zoom</button>
+    </section>
+
+    <section>
       <h2>Background</h2>
       <div class="seg" id="bgMode">
         <button data-mode="color" class="on">Color</button>

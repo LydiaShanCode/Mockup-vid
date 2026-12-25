@@ -23,6 +23,9 @@
     screenMsg: null,
     gapFill: 'edges',
     heightPct: 1,
+    zoom: 1, panX: 0.5, panY: 0.5,
+    cropT: 0, cropB: 0, cropL: 0, cropR: 0,
+    contentW: 0,          // on-canvas width of the visible recording (for drag-to-pan)
     mode: 'phone',
     gradient: 0,
     framePad: 0.09,
@@ -65,10 +68,20 @@
     ctx.closePath();
   }
 
-  function drawFitted(src, sw, sh, x, y, w, h, mode) {
+  function drawFitted(src, sw, sh, x, y, w, h, mode, r) {
     const s = mode === 'contain' ? Math.min(w / sw, h / sh) : Math.max(w / sw, h / sh);
     const dw = sw * s, dh = sh * s;
-    ctx.drawImage(src, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+    if (r) ctx.drawImage(src, r.sx, r.sy, r.sw, r.sh, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+    else ctx.drawImage(src, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+    return dw;
+  }
+
+  // Part of the recording that is shown, after crop and zoom (source pixels).
+  function cropRect(W0, H0) {
+    const L = state.cropL, R = state.cropR, T = state.cropT, B = state.cropB;
+    const cw = W0 * (1 - L - R), ch = H0 * (1 - T - B);
+    const zw = cw / state.zoom, zh = ch / state.zoom;
+    return { sx: W0 * L + (cw - zw) * state.panX, sy: H0 * T + (ch - zh) * state.panY, sw: zw, sh: zh };
   }
 
   function fmt(t) {
@@ -169,10 +182,10 @@
     return [r / n, g / n, b / n];
   }
 
-  function sampleEdges(src, sw, sh) {
+  function sampleEdges(src, sw, sh, r) {
     const W = 24, H = Math.max(2, Math.round(24 * sh / sw));
     sampler.width = W; sampler.height = H;
-    sctx.drawImage(src, 0, 0, W, H);
+    sctx.drawImage(src, r.sx, r.sy, r.sw, r.sh, 0, 0, W, H);
     let d;
     try { d = sctx.getImageData(0, 0, W, H).data; } catch (e) { return null; }
     const row = (y) => Array.from({ length: W }, (_, x) => (y * W + x) * 4);
@@ -213,14 +226,14 @@
     return edgeColors[side] || [240, 240, 236];
   }
 
-  function drawGaps(src, sw, sh, s, c) {
+  function drawGaps(src, sw, sh, s, c, r) {
     const v = placed(sw, sh, c, state.fit);
     if (state.gapFill === 'black') { ctx.fillStyle = '#000'; ctx.fillRect(s.x, s.y, s.w, s.h); return; }
     if (state.gapFill === 'color') { ctx.fillStyle = state.gapColor; ctx.fillRect(s.x, s.y, s.w, s.h); return; }
-    const e = sampleEdges(src, sw, sh);
+    const e = sampleEdges(src, sw, sh, r);
     if (state.gapFill === 'blur') {
       sampler.width = 12; sampler.height = Math.max(2, Math.round(12 * sh / sw));
-      sctx.drawImage(src, 0, 0, sampler.width, sampler.height);
+      sctx.drawImage(src, r.sx, r.sy, r.sw, r.sh, 0, 0, sampler.width, sampler.height);
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
       drawFitted(sampler, sampler.width, sampler.height, s.x, s.y, s.w, s.h, 'cover');
@@ -246,13 +259,15 @@
       src = state.screenImage; sw = src.naturalWidth; sh = src.naturalHeight;
     }
     const c = contentRect(s);
+    let r = null;
+    if (src) { r = cropRect(sw, sh); sw = r.sw; sh = r.sh; }
     if (src) {
-      if (state.fit === 'contain' || state.safari) drawGaps(src, sw, sh, s, c);
+      if (state.fit === 'contain' || state.safari) drawGaps(src, sw, sh, s, c, r);
       ctx.save();
       ctx.beginPath();
       ctx.rect(c.x, c.y, c.w, c.h);
       ctx.clip();
-      drawFitted(src, sw, sh, c.x, c.y, c.w, c.h, state.fit);
+      state.contentW = drawFitted(src, sw, sh, c.x, c.y, c.w, c.h, state.fit, r);
       ctx.restore();
     } else if (state.source === 'video' && video.videoWidth) {
       // video selected but no frame decoded yet: keep the black screen
@@ -460,17 +475,19 @@
   // ---------- Frame mode (rounded video card, for desktop / tablet recordings) ----------
   function currentSource() {
     if (state.source === 'video' && video.videoWidth) {
-      return { src: video.readyState >= 2 ? video : null, sw: video.videoWidth, sh: video.videoHeight };
+      const r = cropRect(video.videoWidth, video.videoHeight);
+      return { src: video.readyState >= 2 ? video : null, sw: r.sw, sh: r.sh, r };
     }
     if (state.source === 'image' && state.screenImage) {
       const im = state.screenImage;
-      return { src: im, sw: im.naturalWidth, sh: im.naturalHeight };
+      const r = cropRect(im.naturalWidth, im.naturalHeight);
+      return { src: im, sw: r.sw, sh: r.sh, r };
     }
     return { src: null, sw: 16, sh: 9 };
   }
 
   function drawFrame(W, H) {
-    const { src, sw, sh } = currentSource();
+    const { src, sw, sh, r: sr } = currentSource();
     const unit = Math.min(W, H) / 1080;          // scale controls with output size
     const pad = Math.min(W, H) * state.framePad;
     const availW = Math.max(10, W - 2 * pad), availH = Math.max(10, H - 2 * pad);
@@ -516,7 +533,8 @@
     // content
     const cy = y + barH;
     if (src) {
-      ctx.drawImage(src, x, cy, w, vh);
+      ctx.drawImage(src, sr.sx, sr.sy, sr.sw, sr.sh, x, cy, w, vh);
+      state.contentW = w;
     } else {
       ctx.fillStyle = state.source ? '#000' : '#f4f3ef';
       ctx.fillRect(x, cy, w, vh);
@@ -806,9 +824,8 @@
   $('resetHeight').addEventListener('click', () => setHeight(100));
   // Size the screen so the recording fills it exactly (plus the Safari bars).
   $('matchHeight').addEventListener('click', () => {
-    const sw = state.source === 'video' ? video.videoWidth : state.screenImage && state.screenImage.naturalWidth;
-    const sh = state.source === 'video' ? video.videoHeight : state.screenImage && state.screenImage.naturalHeight;
-    if (!sw || !sh) return;
+    const { sw, sh } = currentSource();
+    if (!state.source || !sw || !sh) return;
     const pts = 393 * (sh / sw) + (state.safari ? STATUS_H + TOOLBAR_H : 0);
     setHeight((pts / 852) * 100);
     if (pts / 852 < 0.5) setStatus('This recording is wider than the phone can get; gaps will be filled.');
@@ -856,6 +873,64 @@
     history.replaceState(null, '', '?' + q.toString());
   }
   document.querySelectorAll('#modeSeg button').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
+
+  // ---------- crop & zoom ----------
+  function syncCrop() {
+    const zoomed = state.zoom > 1.001;
+    $('panX').disabled = $('panY').disabled = !zoomed;
+    $('panHint').hidden = !zoomed;
+    canvas.classList.toggle('pannable', zoomed);
+    // let the page scroll on phones unless there's something to drag
+    canvas.style.touchAction = zoomed ? 'none' : '';
+  }
+  $('zoom').addEventListener('input', (e) => {
+    state.zoom = e.target.value / 100;
+    $('zoomVal').textContent = e.target.value + '%';
+    syncCrop();
+  });
+  $('panX').addEventListener('input', (e) => { state.panX = e.target.value / 100; });
+  $('panY').addEventListener('input', (e) => { state.panY = e.target.value / 100; });
+  [['cropT', 'cropB'], ['cropB', 'cropT'], ['cropL', 'cropR'], ['cropR', 'cropL']].forEach(([id, other]) => {
+    $(id).addEventListener('input', (e) => {
+      // keep at least 20% of the recording visible on each axis
+      let v = +e.target.value;
+      v = Math.min(v, 80 - Math.round(state[other] * 100));
+      e.target.value = v;
+      state[id] = v / 100;
+      $(id + 'Val').textContent = v + '%';
+    });
+  });
+  $('resetCrop').addEventListener('click', () => {
+    Object.assign(state, { zoom: 1, panX: 0.5, panY: 0.5, cropT: 0, cropB: 0, cropL: 0, cropR: 0 });
+    $('zoom').value = 100; $('zoomVal').textContent = '100%';
+    $('panX').value = 50; $('panY').value = 50;
+    ['cropT', 'cropB', 'cropL', 'cropR'].forEach((id) => { $(id).value = 0; $(id + 'Val').textContent = '0%'; });
+    syncCrop();
+  });
+
+  // Drag the preview to pan a zoomed recording.
+  let drag = null;
+  canvas.addEventListener('pointerdown', (e) => {
+    if (state.zoom <= 1.001 || !state.source) return;
+    drag = { x: e.clientX, y: e.clientY, panX: state.panX, panY: state.panY };
+    canvas.setPointerCapture(e.pointerId);
+    canvas.classList.add('panning');
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!drag || !state.contentW) return;
+    const { sw: vw, sh: vh } = currentSource();
+    const scale = canvas.width / canvas.getBoundingClientRect().width;   // CSS px -> canvas px
+    const contentH = state.contentW * (vh / vw);
+    // how far the visible window can travel, as a fraction of what's on screen
+    const span = state.zoom - 1;
+    state.panX = Math.max(0, Math.min(1, drag.panX - ((e.clientX - drag.x) * scale) / (state.contentW * span)));
+    state.panY = Math.max(0, Math.min(1, drag.panY - ((e.clientY - drag.y) * scale) / (contentH * span)));
+    $('panX').value = Math.round(state.panX * 100);
+    $('panY').value = Math.round(state.panY * 100);
+  });
+  const endDrag = () => { drag = null; canvas.classList.remove('panning'); };
+  canvas.addEventListener('pointerup', endDrag);
+  canvas.addEventListener('pointercancel', endDrag);
 
   $('framePad').addEventListener('input', (e) => {
     state.framePad = e.target.value / 100; $('framePadVal').textContent = e.target.value + '%';
